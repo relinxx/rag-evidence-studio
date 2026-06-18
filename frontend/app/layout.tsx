@@ -1,0 +1,1 @@
+import type{Metadata}from"next";import"./styles.css";export const metadata:Metadata={title:"RAG Evidence Studio",description:"Inspect retrieval evidence, grounded answers, and citations."};export default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>}
