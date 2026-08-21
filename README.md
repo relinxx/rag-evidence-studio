@@ -11,6 +11,7 @@
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-111111?style=flat-square)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-0F766E?style=flat-square)
+![Mistral](https://img.shields.io/badge/Mistral-grounded%20generation-F97316?style=flat-square)
 ![Retrieval](https://img.shields.io/badge/retrieval-TF--IDF%20%2B%20boost-B91C1C?style=flat-square)
 ![Status](https://img.shields.io/badge/status-live-15803D?style=flat-square)
 
@@ -25,7 +26,7 @@ It is deliberately not another chat box. The evidence, ranking method, corpus si
 - Section-aware technical document passages with category and source metadata
 - TF-IDF retrieval with an exact-term relevance boost
 - Ranked evidence with normalized scores
-- Source-linked grounded synthesis
+- Mistral-powered grounded synthesis with source-ID validation
 - A low-confidence fallback for unsupported questions
 - Independent FastAPI and Next.js deployments
 
@@ -39,7 +40,7 @@ Try questions about RAG evaluation, chunking, OCR quality, agent safety, or NL2S
 2. Query and passage terms are weighted using TF-IDF.
 3. Exact terminology adds a small boost for identifiers and domain-specific language.
 4. The API returns the highest-ranked passages and their scores.
-5. Synthesis uses only retrieved evidence and embeds passage IDs in the answer.
+5. Mistral synthesizes from only the retrieved evidence and embeds passage IDs in the answer.
 6. The reader keeps the answer and original evidence side by side.
 
 ## Why this design
@@ -105,6 +106,8 @@ The response contains the answer, ranked citations, retrieval method, number of 
 ```powershell
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
+$env:MISTRAL_API_KEY="your-key"
+$env:MISTRAL_MODEL="mistral-small-latest"
 python -m uvicorn api.index:app --reload
 ```
 

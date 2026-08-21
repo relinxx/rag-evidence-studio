@@ -1,10 +1,12 @@
 import math
+import os
 import re
 from collections import Counter
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from mistralai import Mistral
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="RAG Evidence Studio API", version="1.0.0")
@@ -74,10 +76,23 @@ DOCUMENTS = [
 ]
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
+STOPWORDS = {
+    "and", "are", "for", "from", "how", "into", "should", "that", "the",
+    "their", "this", "what", "when", "where", "which", "with", "would",
+}
+MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
+INSUFFICIENT_EVIDENCE = (
+    "The document pack does not contain enough grounded evidence to answer "
+    "this question confidently."
+)
 
 
 def tokenize(text: str) -> list[str]:
-    return [token for token in TOKEN_RE.findall(text.lower()) if len(token) > 2]
+    return [
+        token
+        for token in TOKEN_RE.findall(text.lower())
+        if len(token) > 2 and token not in STOPWORDS
+    ]
 
 
 CHUNKS = [
@@ -126,17 +141,83 @@ def retrieve(query: str, limit: int = 4) -> list[dict[str, Any]]:
     return sorted(results, key=lambda item: item["score"], reverse=True)[:limit]
 
 
+def _message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            text = item.get("text") if isinstance(item, dict) else getattr(item, "text", None)
+            if text:
+                parts.append(text)
+        return "\n".join(parts).strip()
+    return ""
+
+
 def synthesize(question: str, evidence: list[dict[str, Any]]) -> str:
-    sentences = []
-    seen = set()
-    for item in evidence:
-        sentence = item["text"].split(". ")[0].strip()
-        if sentence and sentence not in seen:
-            seen.add(sentence)
-            sentences.append(f"{sentence} [{item['id']}]")
-    if not sentences or evidence[0]["score"] < 0.08:
-        return "The document pack does not contain enough grounded evidence to answer this question confidently."
-    return " ".join(sentences[:3]) + "."
+    if not evidence or evidence[0]["score"] < 0.08:
+        return INSUFFICIENT_EVIDENCE
+
+    api_key = os.getenv("MISTRAL_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "MISTRAL_NOT_CONFIGURED",
+                "message": "MISTRAL_API_KEY is not configured for the API deployment.",
+            },
+        )
+
+    context = "\n\n".join(
+        f"SOURCE [{item['id']}]\n"
+        f"Document: {item['document_title']}\n"
+        f"Section: {item['section']}\n"
+        f"Text: {item['text']}"
+        for item in evidence
+    )
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are the grounded answer layer of an evidence inspection tool. "
+                "Answer only from the supplied sources. Cite every factual claim with "
+                "one or more exact source IDs in square brackets, such as [azure-rag-2]. "
+                f"If the sources do not answer the question, reply exactly: {INSUFFICIENT_EVIDENCE} "
+                "Do not invent sources, URLs, facts, or citation IDs. Keep the answer concise."
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"Question: {question}\n\nRetrieved sources:\n{context}",
+        },
+    ]
+
+    try:
+        response = Mistral(api_key=api_key).chat.complete(
+            model=MISTRAL_MODEL,
+            messages=messages,
+            temperature=0.1,
+            timeout_ms=30_000,
+        )
+        answer = _message_text(response.choices[0].message.content)
+    except Exception as error:
+        status = getattr(error, "status_code", None) or getattr(error, "status", None)
+        if status == 429:
+            raise HTTPException(status_code=429, detail="Mistral rate limit exceeded. Try again shortly.") from error
+        if status in {401, 403}:
+            raise HTTPException(status_code=503, detail="Mistral authentication failed.") from error
+        raise HTTPException(status_code=502, detail="Mistral could not generate an answer.") from error
+
+    if not answer:
+        raise HTTPException(status_code=502, detail="Mistral returned an empty answer.")
+
+    allowed_ids = {item["id"] for item in evidence}
+    cited_ids = set(re.findall(r"\[([a-z0-9-]+)\]", answer.lower()))
+    if answer != INSUFFICIENT_EVIDENCE and not cited_ids.intersection(allowed_ids):
+        raise HTTPException(status_code=502, detail="Mistral returned an answer without a valid citation.")
+    if cited_ids - allowed_ids:
+        raise HTTPException(status_code=502, detail="Mistral returned an unknown citation ID.")
+    return answer
 
 
 class AskRequest(BaseModel):
@@ -146,7 +227,16 @@ class AskRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"status": "ok", "documents": len(DOCUMENTS), "chunks": len(CHUNKS)}
+    return {
+        "status": "ok",
+        "documents": len(DOCUMENTS),
+        "chunks": len(CHUNKS),
+        "generation": {
+            "provider": "mistral",
+            "model": MISTRAL_MODEL,
+            "configured": bool(os.getenv("MISTRAL_API_KEY")),
+        },
+    }
 
 
 @app.get("/documents")
