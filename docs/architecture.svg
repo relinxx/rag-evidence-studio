@@ -32,7 +32,7 @@
     <text x="868" y="190" fill="#B91C1C" font-size="13" font-weight="700">GROUNDING / 03</text>
     <rect x="868" y="214" width="260" height="170" fill="#FFFFFF" stroke="#111111" stroke-width="2"/>
     <text x="894" y="252" fill="#111111" font-size="21" font-weight="700">Source-linked answer</text>
-    <text x="894" y="286" fill="#57534E" font-size="14">Evidence-only synthesis</text>
+    <text x="894" y="286" fill="#57534E" font-size="14">Mistral grounded synthesis</text>
     <text x="894" y="312" fill="#57534E" font-size="14">Passage IDs per statement</text>
     <line x1="894" y1="337" x2="1102" y2="337" stroke="#D6D3D1"/>
     <text x="894" y="362" fill="#111111" font-size="13">Confidence threshold</text>
@@ -48,5 +48,5 @@
   <text x="306" y="512" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="13" font-weight="700">EVIDENCE READER / 04</text>
   <text x="306" y="550" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="23" font-weight="700">Answer + ranked citations + original passage</text>
   <text x="306" y="578" fill="#FEE2E2" font-family="Arial, sans-serif" font-size="14">The interface keeps the retrieval decision visible instead of burying it behind chat.</text>
-  <text x="72" y="650" fill="#57534E" font-family="Arial, sans-serif" font-size="14">FastAPI retrieval API · deterministic public corpus · independently deployed Next.js reader</text>
+  <text x="72" y="650" fill="#57534E" font-family="Arial, sans-serif" font-size="14">FastAPI retrieval API · Mistral generation · independently deployed Next.js reader</text>
 </svg>
